@@ -63,7 +63,7 @@ except requests.exceptions.RequestException as e:
 if not metadata_solr_response.ok:
     warning = ""
     if len(metadata_solr_request) > 2000:
-        warning = "The default query may be too long for a url request.  See docs"
+        warning = "The default query may be too long for a url request. See docs for more info."
     print(
         f"Illegal request: Server returned status of {metadata_solr_response.status_code} \n{warning} "
     )
