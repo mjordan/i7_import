@@ -14,6 +14,8 @@ from rich.console import Console
 from rich.table import Table
 from typing import Union
 
+DEFAULT_TIMEOUT=10  # Number of seconds for HTTP requests
+
 
 def _params_to_querystring(params: dict) -> str:
     """Convert a dictionary of parameters to a query string.
@@ -128,6 +130,7 @@ class i7ImportUtilities:
         "paginate": False,
         "metadata_fields": {},
         "get_collection_and_children": False,
+        "resume": False,
     }
 
     @property
@@ -136,6 +139,7 @@ class i7ImportUtilities:
         return self._config
 
     def _get_config(self):
+        """Load the configuration file and return the configuration dictionary."""
         config = self.default_config
         with open(self.config_location, "r") as stream:
             try:
@@ -157,6 +161,7 @@ class i7ImportUtilities:
         return self._logger
 
     def _configure_logger(self):
+        """Configure the logger."""
         self._logger = logging.getLogger("i7ImportUtilities")
         self._logger.setLevel(logging.DEBUG if self.config["debug"] else logging.INFO)
         formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
@@ -183,6 +188,7 @@ class i7ImportUtilities:
                 verify=self.config["secure_ssl_only"],
                 url=metadata_url,
                 allow_redirects=True,
+                timeout=DEFAULT_TIMEOUT,
             )
             if download_response.ok:
                 download_xml = download_response.content.decode()
@@ -248,7 +254,14 @@ class i7ImportUtilities:
                 )
         return None
 
-    def parse_rels_ext(self, pid):
+    def parse_rels_ext(self, pid: str) -> dict:
+        """Parse the RELS-EXT datastream for a given PID and return a dictionary of the relationships.
+        Parameters:
+            pid: str: The PID of the object to parse.
+        -------
+        Returns:
+            dict: A dictionary of the relationships in the RELS-EXT datastream.
+        """
         root = self._get_i7_metadata_data(pid, "RELS-EXT")
         rel_ext = {}
         if root is not None:
@@ -265,7 +278,12 @@ class i7ImportUtilities:
         return rel_ext
 
     @lru_cache(maxsize=1)
-    def get_solr_field_list(self):
+    def get_solr_field_list(self) -> list:
+        """Get the list of fields from Solr, filtered by the field_pattern, field_pattern_do_not_want and including
+        the standard fields.
+        Returns:
+            list: The list of fields from Solr.
+        """
         # This query gets all fields in the index. Does not need to be user-configurable.
         fields_solr_url = (
             f"{self.config['solr_base_url']}/admin/luke?wt=json&schema=show"
@@ -275,6 +293,7 @@ class i7ImportUtilities:
                 verify=self.config["secure_ssl_only"],
                 url=fields_solr_url,
                 allow_redirects=True,
+                timeout=DEFAULT_TIMEOUT
             )
             raw_data = field_list_response.json()
             raw_field_list = raw_data["fields"]
@@ -303,7 +322,11 @@ class i7ImportUtilities:
                 filtered_field_list.insert(0, standard_field)
         return filtered_field_list
 
-    def get_default_metadata_solr_request(self):
+    def get_default_metadata_solr_request(self) -> str:
+        """Get the default metadata solr request URL.
+        Returns:
+            str: The default metadata solr request URL.
+        """
         filtered_field_list = self.get_solr_field_list()
         fields_param = ",".join(filtered_field_list)
 
@@ -375,7 +398,15 @@ class i7ImportUtilities:
             sys.exit("Error: " + "\n".join(error_messages))
 
     # Gets file from i7 installation
-    def get_i7_asset(self, pid, datastream):
+    def get_i7_asset(self, pid: str, datastream: str) -> Union[str, None]:
+        """Get a file from an Islandora 7 installation.
+        Parameters:
+            pid: str: The PID of the object to get the file from.
+            datastream: str: The datastream ID of the file to get.
+        -------
+        Returns:
+            str: The filename of the downloaded file or the URL of the file, or None if not found.
+        """
         try:
             obj_url = f"{self.config['islandora_base_url']}/islandora/object/{pid}/datastream/{datastream}/download"
             self.logger.debug(f"Attempting to download {obj_url}")
@@ -384,12 +415,14 @@ class i7ImportUtilities:
                     verify=self.config["secure_ssl_only"],
                     url=obj_url,
                     allow_redirects=True,
+                    timeout=DEFAULT_TIMEOUT,
                 )
             else:
                 obj_download_response = requests.get(
                     verify=self.config["secure_ssl_only"],
                     url=obj_url,
                     allow_redirects=True,
+                    timeout=DEFAULT_TIMEOUT,
                 )
             if obj_download_response.status_code == 200:
                 # Get MIMETYPE from 'Content-Type' header
